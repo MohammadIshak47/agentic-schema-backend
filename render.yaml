@@ -1,0 +1,44 @@
+# Render "Blueprint" — https://render.com/docs/blueprint-spec
+# Push this repo, then in Render: New -> Blueprint -> select this repo.
+services:
+  - type: web
+    name: agentic-schema-backend
+    runtime: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput"
+    startCommand: "python manage.py migrate && gunicorn config.wsgi --log-file -"
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: DB_ENGINE
+        value: postgresql
+      - key: DB_NAME
+        fromDatabase:
+          name: agentic-schema-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: agentic-schema-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: agentic-schema-db
+          property: password
+      - key: DB_HOST
+        fromDatabase:
+          name: agentic-schema-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: agentic-schema-db
+          property: port
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://your-app.vercel.app"
+
+databases:
+  - name: agentic-schema-db
+    plan: free
