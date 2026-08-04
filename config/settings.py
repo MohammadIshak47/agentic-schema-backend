@@ -6,6 +6,8 @@ tenant-owned model carries a `tenant` FK, and access is scoped per-request
 via `apps.tenants.mixins.TenantScopedMixin` (see apps/tenants/mixins.py for
 the full rationale, including why this was chosen over schema-per-tenant).
 """
+import os
+import urllib.parse
 from datetime import timedelta
 from pathlib import Path
 from corsheaders.defaults import default_headers
@@ -16,7 +18,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-secret-key-not-for-production")
 DEBUG = config("DJANGO_DEBUG", default=True, cast=bool)
-ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
+ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1,.vercel.app", cast=Csv())
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -75,22 +77,43 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 # --- Database ---------------------------------------------------------------
+# Vercel Postgres integrations (Neon, Supabase, etc.) inject a DATABASE_URL
+# env var rather than discrete DB_HOST/DB_NAME/etc. vars. If DATABASE_URL is
+# present (Vercel, or any provider that sets it), parse and use it; otherwise
+# fall back to the discrete vars below (used by Render and local dev).
 _DB_ENGINES = {
     "postgresql": "django.db.backends.postgresql",
     "mysql": "django.db.backends.mysql",
     "sqlite": "django.db.backends.sqlite3",
 }
 
-DATABASES = {
-    "default": {
-        "ENGINE": _DB_ENGINES[config("DB_ENGINE", default="postgresql")],
-        "NAME": config("DB_NAME", default=str(BASE_DIR / "db.sqlite3")),
-        "USER": config("DB_USER", default=""),
-        "PASSWORD": config("DB_PASSWORD", default=""),
-        "HOST": config("DB_HOST", default=""),
-        "PORT": config("DB_PORT", default=""),
+_database_url = os.environ.get("DATABASE_URL")
+
+if _database_url:
+    _url = urllib.parse.urlparse(_database_url)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": _url.path.lstrip("/"),
+            "USER": _url.username,
+            "PASSWORD": _url.password,
+            "HOST": _url.hostname,
+            "PORT": _url.port or "5432",
+            # Most managed Postgres providers (Neon, Supabase) require SSL.
+            "OPTIONS": {"sslmode": "require"},
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": _DB_ENGINES[config("DB_ENGINE", default="postgresql")],
+            "NAME": config("DB_NAME", default=str(BASE_DIR / "db.sqlite3")),
+            "USER": config("DB_USER", default=""),
+            "PASSWORD": config("DB_PASSWORD", default=""),
+            "HOST": config("DB_HOST", default=""),
+            "PORT": config("DB_PORT", default=""),
+        }
+    }
 
 AUTH_USER_MODEL = "users.User"
 

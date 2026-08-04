@@ -11,7 +11,7 @@ python-decouple>=3.8
 
 # Database drivers (pick what you deploy with — both listed for convenience)
 psycopg2-binary>=2.9   # PostgreSQL
-mysqlclient>=2.2        # MySQL
+# mysqlclient>=2.2        # MySQL
 
 # WSGI/ASGI server
 gunicorn>=22.0
